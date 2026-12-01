@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>她出现就响铃</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<style>
+  :root{
+    --bg:#0b0e14; --card:#141924; --card2:#1b2231; --line:#26303f;
+    --fg:#e8eef8; --dim:#8b98ab; --accent:#38e08a; --warn:#ffb020; --danger:#ff4d6d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;overscroll-behavior-y:contain}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+  header .dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none;box-shadow:0 0 10px currentColor}
+  header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.3px}
+  header .sub{margin-left:auto;font-size:12px;color:var(--dim)}
+  .wrap{padding:0 12px;display:flex;flex-direction:column;gap:10px}
+
+  .stage{position:relative;width:100%;height:min(52vh,420px);min-height:220px;background:#000;
+    border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #cam.mirror{transform:scaleX(-1)}
+  #overlay.mirror{transform:scaleX(-1)}
+  .stage .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:8px;color:var(--dim);font-size:13px;text-align:center;padding:20px;line-height:1.7}
+  .stage .placeholder b{color:var(--fg);font-size:15px;font-weight:600}
+
+  #hud{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:6px;max-width:70%}
+  #camBtn{position:absolute;right:8px;top:8px;z-index:4;background:rgba(8,11,17,.72);backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.14);color:#fff;font-size:12px;font-family:inherit;padding:7px 13px;
+    border-radius:999px;display:flex;align-items:center;gap:5px}
+  #camBtn:active{transform:scale(.96)}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:rgba(8,11,17,.68);backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:5px 10px;font-size:11px;color:var(--fg);
+    font-variant-numeric:tabular-nums}
+  .pill .k{color:var(--dim)}
+  .bar{position:relative;height:4px;width:120px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden}
+  .bar i{position:absolute;inset:0;width:0%;background:var(--accent);transition:width .15s linear,background .2s}
+
+  #flash{position:absolute;inset:0;background:radial-gradient(circle,rgba(255,60,90,.05),rgba(255,0,50,.35));
+    opacity:0;transition:opacity .12s;pointer-events:none}
+  #flash.on{animation:flash .7s infinite}
+  @keyframes flash{0%,100%{opacity:0}50%{opacity:1}}
+
+  #alarm{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;background:rgba(6,8,12,.55);backdrop-filter:blur(2px);z-index:5}
+  #alarm.show{display:flex}
+  #alarm .big{font-size:28px;font-weight:800;color:#fff;text-shadow:0 2px 24px rgba(255,0,60,.9);letter-spacing:2px}
+  #alarm .who{font-size:13px;color:#ffd7de;background:rgba(255,0,60,.25);padding:4px 12px;border-radius:99px;
+    border:1px solid rgba(255,120,140,.5)}
+  #alarm button.stop{margin-top:4px;background:#fff;color:#c0102f;border:none;font-size:16px;font-weight:700;
+    padding:12px 34px;border-radius:99px;box-shadow:0 6px 24px rgba(255,0,60,.45)}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .row{display:flex;align-items:center;gap:10px}
+  .row+.row{margin-top:10px}
+  .label{font-size:13px;color:var(--dim);flex:none;width:64px}
+  .val{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums;color:var(--fg)}
+  input[type=range]{-webkit-appearance:none;width:100%;height:26px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--line);border-radius:99px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;
+    border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(56,224,138,.15)}
+  .seg{display:flex;gap:0;background:var(--card2);border-radius:10px;padding:3px;flex:1}
+  .seg button{flex:1;border:0;background:transparent;color:var(--dim);font-size:12px;padding:8px 4px;border-radius:8px}
+  .seg button.on{background:var(--accent);color:#04170d;font-weight:700}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button.b{appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--fg);
+    font-size:13px;padding:11px 8px;border-radius:11px;font-family:inherit}
+  button.b:active{transform:scale(.98)}
+  button.b:disabled{opacity:.4}
+  button.b.accent{background:var(--accent);color:#04170d;border-color:transparent;font-weight:700}
+
+  .refs{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+  .ref{position:relative;flex:none;width:62px;text-align:center}
+  .ref img{width:62px;height:62px;border-radius:10px;object-fit:cover;border:1px solid var(--line);display:block}
+  .ref span{display:block;font-size:10px;color:var(--dim);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ref .del{position:absolute;right:-4px;top:-4px;width:20px;height:20px;border-radius:50%;background:#ff4d6d;
+    color:#fff;font-size:12px;line-height:20px;text-align:center;border:2px solid var(--card)}
+
+  .loglist{display:flex;flex-direction:column;gap:8px;max-height:190px;overflow:auto}
+  .logitem{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--dim)}
+  .logitem img{width:54px;height:54px;border-radius:8px;object-fit:cover;border:1px solid var(--line);flex:none}
+  .logitem .t{color:var(--fg)}
+  .empty{font-size:12px;color:var(--dim);text-align:center;padding:14px 0}
+
+  footer{position:fixed;left:0;right:0;bottom:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(11,14,20,0),rgba(11,14,20,.96) 30%);z-index:20}
+  #startBtn{width:100%;padding:15px;border-radius:14px;border:none;font-size:16px;font-weight:700;
+    font-family:inherit;background:var(--accent);color:#04170d}
+  #startBtn.running{background:#ff4d6d;color:#fff}
+  #startBtn:disabled{background:var(--card2);color:var(--dim)}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 12px}
+  summary{font-size:13px;padding:12px 0;color:var(--dim);cursor:pointer}
+  details p{font-size:12px;line-height:1.75;color:var(--dim);margin:0 0 10px}
+  code{background:#0a0f17;padding:1px 5px;border-radius:4px;font-size:11px;color:#9fe8c2}
+  .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);
+    background:#1b2231;border:1px solid var(--line);color:#fff;font-size:13px;padding:10px 16px;border-radius:99px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:88vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>她出现就响铃</h1>
+  <span class="sub" id="engineState">准备中…</span>
+</header>
+
+<div class="wrap">
+  <div class="stage" id="stage">
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div class="placeholder" id="placeholder">
+      <b>还没有打开摄像头</b>
+      <span>点底部「开始监控」，并把手机立在桌上<br>让她走进画面</span>
+    </div>
+    <div id="hud">
+      <div class="pill"><span class="k">最近距离</span><span id="distTxt">--</span></div>
+      <div class="bar"><i id="distBar"></i></div>
+      <div class="pill"><span class="k">连续命中</span><span id="hitTxt">0</span><span class="k">帧</span></div>
+    </div>
+    <div id="flash"></div>
+    <button id="camBtn" type="button">⇄ 后置</button>
+    <div id="alarm">
+      <div class="big">发现目标</div>
+      <div class="who" id="alarmWho">距离 0.00</div>
+      <button class="stop" id="stopBtn">停止响铃</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="label">灵敏度</span>
+      <input type="range" id="thr" min="0.40" max="0.65" step="0.01" value="0.55">
+      <span class="val" id="thrVal">0.55</span>
+    </div>
+    <div class="row">
+      <span class="label">性能</span>
+      <div class="seg" id="modeSeg">
+        <button data-mode="eco">省电</button>
+        <button data-mode="normal" class="on">标准</button>
+        <button data-mode="turbo">灵敏</button>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">提醒方式</span>
+      <div class="seg" id="alertSeg">
+        <button data-al="sound" class="on">响铃</button>
+        <button data-al="soundVib">响铃+震动</button>
+        <button data-al="silent">只闪屏</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <span class="label" style="width:auto">参考照片</span>
+      <span class="val" id="refCount"></span>
+    </div>
+    <div class="refs" id="refList"></div>
+    <div class="btns" style="margin-top:10px">
+      <button class="b" id="addBtn" disabled>把当前画面加入参考</button>
+      <button class="b" id="testBtn">试听闹铃</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:8px">
+      <span class="label" style="width:auto">触发记录</span>
+      <button class="b" id="clearLog" style="margin-left:auto;padding:6px 10px;font-size:11px">清空</button>
+    </div>
+    <div class="loglist" id="logList"><div class="empty">还没有触发过</div></div>
+  </div>
+
+  <details>
+    <summary>手机上怎么用？/ 为什么必须用 https</summary>
+    <p>浏览器只有在 <b>https://</b> 页面里才允许调用摄像头。把本文件夹上传到任意静态网站（GitHub Pages、Cloudflare Pages、Vercel、对象存储…）后用手机打开即可；局域网里用 <code>http://192.168.x.x</code> 是打不开摄像头的。</p>
+    <p>打开后建议：iPhone 用 Safari → 分享 → 添加到主屏幕，全屏效果更好。开始监控后页面会保持常亮（支持的机型）。</p>
+    <p>识别原理：本地浏览器里跑轻量人脸模型（约 7MB，首次加载后缓存），提取 128 维人脸特征，与参考照片比对；<b>照片和视频都不会上传</b>。</p>
+    <p>提高准确率：在真实环境里让她站在画面中，点「把当前画面加入参考」，比只用证件照准得多。</p>
+  </details>
+</div>
+
+<footer>
+  <button id="startBtn" disabled>模型加载中…</button>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ==== 内置参考：由三张照片计算出的 128 维人脸特征 ==== */
+const BUILTIN_REFS = [{"name":"正面证件照","desc":[-0.046832,0.072723,0.019298,-0.075984,-0.086014,0.0451,-0.124186,-0.155595,0.110624,-0.198001,0.268977,-0.093632,-0.177139,-0.032819,-0.06406,0.187769,-0.230513,-0.137272,-0.059178,0.005613,-0.014597,-0.07269,-0.046603,0.04332,-0.039791,-0.346969,-0.114726,-0.075168,0.015886,-0.061257,-0.067917,0.02706,-0.108326,0.044379,0.006976,0.080153,-0.018409,-0.095542,0.157716,-0.057033,-0.234862,0.065295,0.083481,0.173013,0.196162,0.057448,0.006925,-0.144112,0.160401,-0.175879,-0.022403,0.157494,0.064117,0.043265,0.027877,-0.142891,0.010135,0.129661,-0.075743,-0.023247,0.054371,-0.03363,0.007443,-0.087696,0.232106,0.14249,-0.109012,-0.23082,0.158788,-0.164682,-0.099032,0.055988,-0.148705,-0.203365,-0.241054,0.019325,0.355363,0.129315,-0.121569,0.070012,-0.013665,-0.047297,0.122859,0.137845,-0.034701,-0.046071,-0.083513,-0.067312,0.284357,-0.05297,0.040676,0.172102,-0.062108,0.043573,-0.014656,0.003599,-0.087702,0.072346,-0.156055,-0.019678,-0.008377,-0.009343,-0.02202,0.111525,-0.166203,0.067695,-0.063041,0.018565,0.041388,0.015635,-0.068416,-0.046541,0.171775,-0.237405,0.143274,0.178492,0.134939,0.084199,0.177606,0.091133,0.013034,-0.028548,-0.269403,-0.021166,0.066527,-0.047991,-0.015516,-0.026805],"thumb":"data:image/jpeg;base64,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"},{"name":"课堂抓拍","desc":[-0.038608,0.045625,0.097598,-0.015285,-0.065218,0.018292,-0.04711,-0.157652,0.104902,-0.119504,0.223773,-0.071698,-0.216622,-0.050885,-0.039496,0.176621,-0.160212,-0.129597,-0.078735,-0.022888,0.028209,-0.01823,0.032773,0.060603,-0.116934,-0.355828,-0.114078,-0.183604,0.058714,-0.052993,-0.105796,0.038253,-0.137869,0.03487,0.006313,0.070401,-0.00597,-0.078537,0.146283,-0.041766,-0.206645,0.006459,0.041931,0.140841,0.197029,-0.002969,0.078603,-0.095579,0.045938,-0.180608,0.010715,0.127882,0.070322,0.081015,0.034723,-0.183373,-0.040718,0.11595,-0.123272,0.076044,0.039446,-0.069044,-0.074591,-0.042543,0.216611,0.091219,-0.176974,-0.125189,0.143278,-0.152912,-0.004561,0.03336,-0.170982,-0.188822,-0.236319,0.03887,0.43999,0.107197,-0.202296,0.05688,-0.128478,0.008824,0.061698,0.093066,-0.017442,0.007926,-0.085773,0.009745,0.15073,-0.082455,0.067572,0.197465,-0.1002,0.045284,-0.010058,0.063102,-0.101252,-0.002582,-0.093535,-0.032848,-0.005373,-0.075494,-0.00449,0.04473,-0.157926,0.081953,-0.001979,-0.011508,0.055371,0.012989,-0.119266,-0.061274,0.203232,-0.257089,0.165229,0.205473,0.032762,0.139752,0.122087,0.128226,-0.014666,-0.046984,-0.196246,-0.009863,0.086479,-0.036746,-0.024577,-0.023298],"thumb":"data:image/jpeg;base64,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"}];
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  const LIB_SOURCES = [
+    'assets/face-api.js',
+    'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js',
+    'https://fastly.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js',
+    'https://unpkg.com/@vladmandic/face-api@1.7.15/dist/face-api.js'
+  ];
+  const MODEL_BASES = [
+    'assets/models',
+    'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model',
+    'https://fastly.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model',
+    'https://unpkg.com/@vladmandic/face-api@1.7.15/model'
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const video = $('cam'), overlay = $('overlay'), stage = $('stage');
+  const dot = $('dot'), engineState = $('engineState');
+  const distTxt = $('distTxt'), distBar = $('distBar'), hitTxt = $('hitTxt');
+  const alarmBox = $('alarm'), alarmWho = $('alarmWho'), flash = $('flash');
+  const startBtn = $('startBtn'), stopBtn = $('stopBtn'), testBtn = $('testBtn');
+  const addBtn = $('addBtn'), refList = $('refList'), refCount = $('refCount');
+  const logList = $('logList'), placeholder = $('placeholder');
+
+  const S = {
+    modelsReady: false,
+    running: false,
+    starting: false,
+    alarm: false,
+    stream: null,
+    facing: 'environment',
+    refs: [],
+    threshold: 0.55,
+    mode: 'normal',
+    alert: 'sound',
+    hits: 0,
+    lastDist: null,
+    cooldownUntil: 0,
+    lastSnapshot: null,
+    lastFaceBox: null,
+    wakeLock: null,
+    audio: null,
+    sirenTimer: null,
+    vibTimer: null,
+    voiceTimer: null,
+    loopTimer: null,
+    busy: false,
+    logs: []
+  };
+
+  const MODES = {
+    eco:   { inputSize: 320, interval: 560, label: '省电' },
+    normal:{ inputSize: 416, interval: 300, label: '标准' },
+    turbo: { inputSize: 608, interval: 160, label: '灵敏' }
+  };
+
+  /* ---------------- 基础工具 ---------------- */
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.remove('show'), ms || 2200);
+  }
+  function setEngine(txt, color) {
+    engineState.textContent = txt;
+    dot.style.background = color || 'var(--dim)';
+    dot.style.color = color || 'var(--dim)';
+  }
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = () => res(src);
+      s.onerror = () => { s.remove(); rej(new Error('无法加载 ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  async function loadFaceApi() {
+    if (window.faceapi) return;
+    let lastErr;
+    for (const src of LIB_SOURCES) {
+      try { await loadScript(src); if (window.faceapi) return; }
+      catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('人脸模型库加载失败');
+  }
+  async function loadModels() {
+    let lastErr;
+    for (const base of MODEL_BASES) {
+      try {
+        await faceapi.nets.tinyFaceDetector.loadFromUri(base);
+        await faceapi.nets.faceLandmark68Net.loadFromUri(base);
+        await faceapi.nets.faceRecognitionNet.loadFromUri(base);
+        return base;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('模型权重加载失败');
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* ---------------- 参考特征 ---------------- */
+  function loadRefs() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('fa_refs_v1') || 'null'); } catch (e) { saved = null; }
+    if (saved && Array.isArray(saved) && saved.length) S.refs = saved;
+    else S.refs = BUILTIN_REFS.map((r) => ({ name: r.name, desc: r.desc.slice(), thumb: r.thumb }));
+    try { const t = parseFloat(localStorage.getItem('fa_thr_v1')); if (t >= 0.4 && t <= 0.65) S.threshold = t; } catch (e) {}
+    try { const m = localStorage.getItem('fa_mode_v1'); if (m && MODES[m]) S.mode = m; } catch (e) {}
+    try { const f = localStorage.getItem('fa_facing_v1'); if (f === 'user' || f === 'environment') S.facing = f; } catch (e) {}
+    try { const a = localStorage.getItem('fa_alert_v1'); if (a) S.alert = a; } catch (e) {}
+  }
+  function saveRefs() {
+    try { localStorage.setItem('fa_refs_v1', JSON.stringify(S.refs)); } catch (e) { toast('本地存储已满，参考未保存'); }
+  }
+  function renderRefs() {
+    refList.innerHTML = '';
+    S.refs.forEach((r, i) => {
+      const d = document.createElement('div');
+      d.className = 'ref';
+      d.innerHTML = '<img alt=""><span></span>';
+      d.querySelector('img').src = r.thumb || '';
+      d.querySelector('span').textContent = r.name || ('参考 ' + (i + 1));
+      if (r.user) {
+        const b = document.createElement('div');
+        b.className = 'del'; b.textContent = '×';
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          S.refs.splice(i, 1); saveRefs(); renderRefs();
+          toast('已删除该参考');
+        };
+        d.appendChild(b);
+      }
+      refList.appendChild(d);
+    });
+    refCount.textContent = S.refs.length + ' 张';
+  }
+
+  /* ---------------- 声音 ---------------- */
+  function ensureAudio() {
+    if (!S.audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      S.audio = new AC();
+    }
+    if (S.audio.state === 'suspended') S.audio.resume();
+    return S.audio;
+  }
+  function beep(freq, dur, type, vol, delay) {
+    const ac = S.audio; if (!ac) return;
+    const t0 = ac.currentTime + (delay || 0);
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol || 0.35, t0 + 0.02);
+    g.gain.setValueAtTime(vol || 0.35, t0 + dur - 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function sirenPattern() {
+    if (!S.audio) return;
+    beep(1180, 0.16, 'square', 0.42, 0);
+    beep(880, 0.16, 'square', 0.42, 0.20);
+    beep(1180, 0.16, 'square', 0.42, 0.40);
+    beep(600, 0.22, 'sawtooth', 0.28, 0.62);
+  }
+  function startSound() {
+    ensureAudio(); if (!S.audio) return;
+    if (S.audio.state === 'suspended') S.audio.resume();
+    sirenPattern();
+    clearInterval(S.sirenTimer);
+    S.sirenTimer = setInterval(sirenPattern, 1050);
+  }
+  function stopSound() { clearInterval(S.sirenTimer); S.sirenTimer = null; }
+
+  function startVibrate() {
+    if (!navigator.vibrate) return;
+    const buzz = () => navigator.vibrate([400, 160, 400, 160, 700]);
+    buzz(); clearInterval(S.vibTimer); S.vibTimer = setInterval(buzz, 1900);
+  }
+  function stopVibrate() { clearInterval(S.vibTimer); S.vibTimer = null; if (navigator.vibrate) navigator.vibrate(0); }
+
+  function startVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const say = () => {
+      try {
+        const u = new SpeechSynthesisUtterance('目标出现了');
+        u.lang = 'zh-CN'; u.rate = 1.05; u.volume = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    };
+    clearInterval(S.voiceTimer);
+    S.voiceTimer = setInterval(say, 3200);
+  }
+  function stopVoice() {
+    clearInterval(S.voiceTimer); S.voiceTimer = null;
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  /* ---------------- 常亮 ---------------- */
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator) S.wakeLock = await navigator.wakeLock.request('screen');
+    } catch (e) {}
+  }
+  function releaseWakeLock() {
+    try { if (S.wakeLock) S.wakeLock.release(); } catch (e) {}
+    S.wakeLock = null;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.running) requestWakeLock();
+  });
+
+  /* ---------------- 摄像头 ---------------- */
+  function camName() { return S.facing === 'user' ? '前置' : '后置'; }
+  function updateCamLabel() {
+    const b = $('camBtn');
+    if (b) b.textContent = '⇄ ' + camName();
+  }
+  async function startCamera() {
+    const constraints = {
+      audio: false,
+      video: {
+        facingMode: S.facing,
+        width: { ideal: 960 },
+        height: { ideal: 1280 },
+        frameRate: { ideal: 24, max: 30 }
+      }
+    };
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  }
+  async function switchCamera() {
+    S.facing = S.facing === 'user' ? 'environment' : 'user';
+    try { localStorage.setItem('fa_facing_v1', S.facing); } catch (e) {}
+    updateCamLabel();
+    if (!S.running) { toast('已选择' + camName() + '摄像头'); return; }
+    try {
+      if (S.stream) S.stream.getTracks().forEach((t) => t.stop());
+      S.stream = await startCamera();
+      video.srcObject = S.stream;
+      await video.play();
+      applyMirror();
+      setTimeout(resizeOverlay, 80);
+      toast('已切换到' + camName());
+    } catch (e) {
+      toast('切换失败：' + (e.message || e) + '，正在切回');
+      S.facing = S.facing === 'user' ? 'environment' : 'user';
+      updateCamLabel();
+      try {
+        S.stream = await startCamera();
+        video.srcObject = S.stream;
+        await video.play();
+        applyMirror();
+      } catch (e2) {}
+    }
+  }
+  function applyMirror() {
+    // 只镜像视频画面；叠加层自己按坐标翻转，保证文字不会反着显示
+    video.classList.toggle('mirror', S.facing === 'user');
+    overlay.classList.remove('mirror');
+  }
+
+  /* ---------------- 叠加框 ---------------- */
+  function resizeOverlay() {
+    const r = stage.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    overlay.width = Math.max(1, Math.round(r.width * dpr));
+    overlay.height = Math.max(1, Math.round(r.height * dpr));
+  }
+  function drawOverlay(faces) {
+    const ctx = overlay.getContext('2d');
+    const W = overlay.width, H = overlay.height;
+    ctx.clearRect(0, 0, W, H);
+    if (!faces || !faces.length) return;
+
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const scale = Math.min(W / vw, H / vh);
+    const dw = vw * scale, dh = vh * scale;
+    const ox = (W - dw) / 2, oy = (H - dh) / 2;
+    const mirrored = S.facing === 'user';
+
+    for (const f of faces) {
+      const b = f.box;
+      let x = ox + b.x * scale;
+      const y = oy + b.y * scale;
+      const w = b.width * scale, h = b.height * scale;
+      if (mirrored) x = W - x - w;   // 前置摄像头画面是镜像的，框也要跟着翻
+      const hit = f.hit;
+      ctx.lineWidth = Math.max(2, W / 220);
+      ctx.strokeStyle = hit ? '#ff4d6d' : 'rgba(56,224,138,.9)';
+      ctx.beginPath();
+      const r = Math.min(12, w / 6);
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      ctx.stroke();
+
+      const label = hit ? ('命中 ' + f.dist.toFixed(2)) : (f.dist != null ? f.dist.toFixed(2) : '人脸');
+      const fs = Math.max(12, W / 34);
+      ctx.font = '600 ' + fs + 'px -apple-system,system-ui,sans-serif';
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = hit ? 'rgba(255,77,109,.92)' : 'rgba(56,224,138,.92)';
+      ctx.fillRect(x, Math.max(0, y - fs - 8), tw + 14, fs + 8);
+      ctx.fillStyle = '#06140d';
+      ctx.fillText(label, x + 7, Math.max(fs, y - 7));
+    }
+  }
+
+  /* ---------------- 检测主循环 ---------------- */
+  function euclid(a, b) {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+    return Math.sqrt(s);
+  }
+  function bestDistance(desc) {
+    let best = Infinity;
+    for (const r of S.refs) {
+      const d = euclid(desc, r.desc);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  async function tick() {
+    S.loopTimer = null;
+    if (!S.running || S.busy) return;
+    if (video.readyState < 2 || !video.videoWidth) { schedule(200); return; }
+
+    S.busy = true;
+    const cfg = MODES[S.mode];
+    const t0 = performance.now();
+    let faces = [];
+    try {
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: cfg.inputSize, scoreThreshold: 0.42 });
+      const results = await faceapi.detectAllFaces(video, opts).withFaceLandmarks().withFaceDescriptors();
+      const need = 2;
+      let hit = false, minDist = Infinity;
+      faces = results.map((r) => {
+        const d = bestDistance(r.descriptor);
+        if (d < minDist) { minDist = d; }
+        return { box: r.detection.box, dist: d, hit: d <= S.threshold };
+      });
+      for (const f of faces) { if (f.hit) { hit = true; break; } }
+      if (hit) { S.hits += 1; } else { S.hits = 0; }
+
+      S.lastDist = isFinite(minDist) ? minDist : null;
+      if (faces.length) {
+        const b = faces[0].box;
+        S.lastFaceBox = { x: b.x, y: b.y, width: b.width, height: b.height };
+      }
+
+      updateHud(minDist, faces.length);
+      drawOverlay(faces);
+
+      if (!S.alarm && hit && S.hits >= need && Date.now() > S.cooldownUntil) {
+        triggerAlarm(minDist);
+      }
+    } catch (e) {
+      // 单帧失败不致命，稍后重试
+      if (String(e && e.message).indexOf('dispose') === -1) console.warn(e);
+    } finally {
+      const cost = performance.now() - t0;
+      S.busy = false;
+      const wait = Math.max(30, Math.max(cfg.interval, cost * 0.7) - cost);
+      schedule(wait);
+    }
+  }
+  function schedule(ms) {
+    clearTimeout(S.loopTimer);
+    S.loopTimer = setTimeout(tick, Math.max(20, ms));
+  }
+  function updateHud(minDist, faceCount) {
+    if (minDist == null || !isFinite(minDist)) {
+      distTxt.textContent = '--';
+      distBar.style.width = '0%';
+    } else {
+      distTxt.textContent = minDist.toFixed(3);
+      const pct = Math.max(2, Math.min(100, (1 - (minDist - 0.3) / 0.45) * 100));
+      distBar.style.width = pct + '%';
+      distBar.style.background = minDist <= S.threshold ? 'var(--danger)' : (minDist < S.threshold + 0.08 ? 'var(--warn)' : 'var(--accent)');
+    }
+    hitTxt.textContent = String(S.hits);
+    setEngine(faceCount ? ('监控中 · ' + faceCount + ' 张脸') : '监控中 · 未检测到人脸', faceCount ? 'var(--accent)' : 'var(--dim)');
+  }
+
+  /* ---------------- 触发 ---------------- */
+  function captureSnapshot() {
+    try {
+      const c = document.createElement('canvas');
+      const vw = video.videoWidth, vh = video.videoHeight;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (S.lastFaceBox) {
+        const pad = S.lastFaceBox.width * 0.9;
+        sx = Math.max(0, S.lastFaceBox.x - pad);
+        sy = Math.max(0, S.lastFaceBox.y - pad);
+        sw = Math.min(vw - sx, S.lastFaceBox.width + pad * 2);
+        sh = Math.min(vh - sy, S.lastFaceBox.height + pad * 2);
+        if (sw <= 4 || sh <= 4) { sx = 0; sy = 0; sw = vw; sh = vh; }
+      }
+      const tw = 180, th = Math.round(tw * sh / sw);
+      c.width = tw; c.height = th;
+      const ctx = c.getContext('2d');
+      if (S.facing === 'user') { ctx.translate(tw, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, tw, th);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch (e) { return null; }
+  }
+
+  function triggerAlarm(dist) {
+    S.alarm = true;
+    S.hits = 0;
+    alarmWho.textContent = '距离 ' + (dist != null ? dist.toFixed(3) : '--');
+    alarmBox.classList.add('show');
+    flash.classList.add('on');
+
+    if (S.alert !== 'silent') startSound();
+    if (S.alert === 'soundVib') { startVibrate(); startVoice(); }
+
+    const snap = captureSnapshot();
+    S.logs.unshift({ time: new Date(), dist: dist, img: snap });
+    if (S.logs.length > 12) S.logs.pop();
+    renderLogs();
+  }
+  function stopAlarm() {
+    S.alarm = false;
+    alarmBox.classList.remove('show');
+    flash.classList.remove('on');
+    stopSound(); stopVibrate(); stopVoice();
+    S.cooldownUntil = Date.now() + 6000;
+    S.hits = 0;
+    toast('已停止，6 秒后重新布防');
+  }
+
+  function renderLogs() {
+    if (!S.logs.length) { logList.innerHTML = '<div class="empty">还没有触发过</div>'; return; }
+    logList.innerHTML = '';
+    for (const l of S.logs) {
+      const d = document.createElement('div');
+      d.className = 'logitem';
+      const img = document.createElement('img');
+      if (l.img) img.src = l.img;
+      const box = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 't';
+      t.textContent = l.time.toLocaleTimeString('zh-CN', { hour12: false }) + ' · 距离 ' + (l.dist != null ? l.dist.toFixed(3) : '--');
+      box.appendChild(t);
+      d.appendChild(img); d.appendChild(box);
+      logList.appendChild(d);
+    }
+  }
+
+  /* ---------------- 启动 / 停止 ---------------- */
+  async function start() {
+    if (S.starting || S.running) return;
+    if (!S.modelsReady) { toast('模型还没加载完'); return; }
+    S.starting = true;
+    startBtn.disabled = true;
+    startBtn.textContent = '正在打开摄像头…';
+    ensureAudio(); // 必须在用户手势里解锁音频
+    try {
+      S.stream = await startCamera();
+      video.srcObject = S.stream;
+      await video.play();
+      applyMirror();
+      resizeOverlay();
+      setTimeout(resizeOverlay, 120);
+      placeholder.style.display = 'none';
+      S.running = true;
+      S.hits = 0;
+      S.cooldownUntil = 0;
+      startBtn.textContent = '停止监控';
+      startBtn.classList.add('running');
+      addBtn.disabled = false;
+      setEngine('监控中', 'var(--accent)');
+      updateCamLabel();
+      await requestWakeLock();
+      schedule(60);
+    } catch (e) {
+      const m = String(e && e.message || e);
+      let hint = m;
+      if (/NotAllowed|Permission/i.test(m)) hint = '摄像头权限被拒绝，请在浏览器设置里允许';
+      else if (/NotFound|Devices/i.test(m)) hint = '没有找到摄像头';
+      else if (/secure|Secure/i.test(m)) hint = '需要 https 页面才能使用摄像头';
+      toast(hint, 4200);
+      startBtn.textContent = '开始监控';
+      setEngine('摄像头打不开', 'var(--danger)');
+    } finally {
+      S.starting = false;
+      startBtn.disabled = false;
+    }
+  }
+  function stop() {
+    S.running = false;
+    stopAlarm();
+    clearTimeout(S.loopTimer); S.loopTimer = null;
+    if (S.stream) { S.stream.getTracks().forEach((t) => t.stop()); S.stream = null; }
+    video.srcObject = null;
+    releaseWakeLock();
+    startBtn.textContent = '开始监控';
+    startBtn.classList.remove('running');
+    addBtn.disabled = true;
+    hitTxt.textContent = '0';
+    distTxt.textContent = '--';
+    distBar.style.width = '0%';
+    drawOverlay([]);
+    placeholder.style.display = 'flex';
+    setEngine('已停止', 'var(--dim)');
+  }
+
+  /* ---------------- 加入参考 ---------------- */
+  async function addCurrentFace() {
+    if (!S.running || S.busy) return toast('稍等一下再试');
+    addBtn.disabled = true;
+    addBtn.textContent = '识别中…';
+    try {
+      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
+      const r = await faceapi.detectSingleFace(video, opts).withFaceLandmarks().withFaceDescriptor();
+      if (!r) { toast('画面里没找到清晰正脸'); return; }
+      const desc = Array.from(r.descriptor).map((v) => +v.toFixed(6));
+      const snap = captureSnapshot();
+      S.refs.push({ name: '实拍 ' + (S.refs.filter((x) => x.user).length + 1), desc: desc, thumb: snap, user: true });
+      saveRefs(); renderRefs();
+      toast('已加入参考，识别会更准');
+    } catch (e) {
+      toast('加入失败：' + (e.message || e));
+    } finally {
+      addBtn.disabled = false;
+      addBtn.textContent = '把当前画面加入参考';
+    }
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  startBtn.addEventListener('click', () => { S.running ? stop() : start(); });
+  $('camBtn').addEventListener('click', (e) => { e.stopPropagation(); switchCamera(); });
+  stopBtn.addEventListener('click', stopAlarm);
+  alarmBox.addEventListener('click', (e) => { if (e.target === alarmBox) stopAlarm(); });
+  testBtn.addEventListener('click', () => {
+    ensureAudio();
+    testBtn.textContent = '正在响…';
+    startSound();
+    setTimeout(() => { stopSound(); testBtn.textContent = '试听闹铃'; }, 2400);
+  });
+  addBtn.addEventListener('click', addCurrentFace);
+  $('clearLog').addEventListener('click', () => { S.logs = []; renderLogs(); });
+
+  $('thr').addEventListener('input', (e) => {
+    S.threshold = parseFloat(e.target.value);
+    $('thrVal').textContent = S.threshold.toFixed(2);
+    try { localStorage.setItem('fa_thr_v1', String(S.threshold)); } catch (err) {}
+  });
+  $('modeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    S.mode = b.dataset.mode;
+    [...$('modeSeg').children].forEach((x) => x.classList.toggle('on', x === b));
+    try { localStorage.setItem('fa_mode_v1', S.mode); } catch (err) {}
+    toast(MODES[S.mode].label + '模式');
+  });
+  $('alertSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    S.alert = b.dataset.al;
+    [...$('alertSeg').children].forEach((x) => x.classList.toggle('on', x === b));
+    try { localStorage.setItem('fa_alert_v1', S.alert); } catch (err) {}
+    ensureAudio();
+    if (S.alert === 'soundVib' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.getVoices(); } catch (err) {}
+    }
+  });
+  window.addEventListener('resize', () => { if (S.running) resizeOverlay(); });
+  window.addEventListener('orientationchange', () => setTimeout(() => { if (S.running) resizeOverlay(); }, 300));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.alarm) stopAlarm(); });
+
+  /* 双击画面 = 切换摄像头 */
+  let lastTap = 0;
+  stage.addEventListener('click', (e) => {
+    if (S.alarm) return;
+    if (e.target && e.target.closest && e.target.closest('#camBtn')) return;
+    const now = Date.now();
+    if (now - lastTap < 320) switchCamera();
+    lastTap = now;
+  });
+
+  /* ---------------- 初始化 ---------------- */
+  (async function init() {
+    loadRefs(); renderRefs(); renderLogs(); updateCamLabel();
+    $('thr').value = S.threshold; $('thrVal').textContent = S.threshold.toFixed(2);
+    [...$('modeSeg').children].forEach((x) => x.classList.toggle('on', x.dataset.mode === S.mode));
+    [...$('alertSeg').children].forEach((x) => x.classList.toggle('on', x.dataset.al === S.alert));
+
+    setEngine('加载识别模型…', 'var(--warn)');
+    try {
+      await loadFaceApi();
+      setEngine('加载模型权重…', 'var(--warn)');
+      await loadModels();
+      S.modelsReady = true;
+      startBtn.disabled = false;
+      startBtn.textContent = '开始监控';
+      setEngine('就绪', 'var(--accent)');
+    } catch (e) {
+      startBtn.textContent = '模型加载失败';
+      setEngine('模型加载失败', 'var(--danger)');
+      toast('模型加载失败：请检查网络，或把 assets 文件夹一起上传', 5000);
+      console.error(e);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
